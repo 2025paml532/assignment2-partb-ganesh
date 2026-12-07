@@ -1,0 +1,91 @@
+# Open-weight model evaluation configuration (Part B Constraint #13-15)
+# Strictly open-weight families only: Qwen, DeepSeek, and OpenAI gpt-oss-20b.
+# Closed/proprietary APIs (GPT-4o, Claude, Gemini) are strictly disallowed.
+
+evaluation_defaults:
+  seed: 42
+  temperature: 0.0
+  timeout_seconds: 90
+  max_repair_retries: 1
+
+providers:
+  openrouter:
+    base_url: "https://openrouter.ai/api/v1"
+    api_key_env: "OPENROUTER_API_KEY"
+    auth_header: "Authorization"
+    auth_prefix: "Bearer "
+  groq:
+    base_url: "https://api.groq.com/openai/v1"
+    api_key_env: "GROQ_API_KEY"
+    auth_header: "Authorization"
+    auth_prefix: "Bearer "
+  together:
+    base_url: "https://api.together.xyz/v1"
+    api_key_env: "TOGETHER_API_KEY"
+    auth_header: "Authorization"
+    auth_prefix: "Bearer "
+  huggingface:
+    base_url: "https://router.huggingface.co/v1"
+    api_key_env: "HF_TOKEN"
+    auth_header: "Authorization"
+    auth_prefix: "Bearer "
+  ollama:
+    base_url: "http://localhost:11434/v1"
+    api_key_env: ""
+    auth_header: ""
+    auth_prefix: ""
+
+models:
+  qwen3-14b:
+    family: "Qwen"
+    display_name: "Qwen3-14B"
+    params_b: 14.8
+    license: "Apache-2.0"
+    context_length: 32768
+    quantisation: "FP8 / BF16 (hosted) or Q4_K_M (local Ollama)"
+    provider_priority: ["openrouter", "groq", "together", "huggingface", "ollama"]
+    provider_model_ids:
+      openrouter: "qwen/qwen3-14b"
+      groq: "qwen/qwen3-32b"
+      together: "Qwen/Qwen3-14B"
+      huggingface: "Qwen/Qwen3-14B"
+      ollama: "qwen3:14b"
+    cost_per_1m_input_usd: 0.06
+    cost_per_1m_output_usd: 0.24
+    notes: "Supports /no_think toggle to suppress chain-of-thought for strict JSON latency."
+
+  deepseek-r1-distill-qwen-14b:
+    family: "DeepSeek"
+    display_name: "DeepSeek-R1-Distill-Qwen-14B"
+    params_b: 14.8
+    license: "MIT"
+    context_length: 131072
+    quantisation: "BF16 / FP8 (hosted) or Q4_K_M (local Ollama)"
+    provider_priority: ["openrouter", "together", "huggingface", "ollama", "groq"]
+    provider_model_ids:
+      openrouter: "deepseek/deepseek-r1-distill-qwen-14b"
+      together: "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B"
+      huggingface: "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B"
+      ollama: "deepseek-r1:14b"
+      groq: "deepseek-r1-distill-llama-70b"
+    cost_per_1m_input_usd: 0.12
+    cost_per_1m_output_usd: 0.12
+    notes: "Emits <think>...</think> reasoning blocks before JSON; requires higher max_tokens and tag stripping."
+
+  gpt-oss-20b:
+    family: "OpenAI-OSS"
+    display_name: "OpenAI gpt-oss-20b"
+    params_b: 20.9
+    license: "Apache-2.0"
+    context_length: 131072
+    quantisation: "MXFP4 native MoE (3.6B active params)"
+    provider_priority: ["groq", "openrouter", "together", "huggingface", "ollama"]
+    provider_model_ids:
+      groq: "openai/gpt-oss-20b"
+      openrouter: "openai/gpt-oss-20b"
+      together: "openai/gpt-oss-20b"
+      huggingface: "openai/gpt-oss-20b"
+      ollama: "gpt-oss:20b"
+    cost_per_1m_input_usd: 0.05
+    cost_per_1m_output_usd: 0.20
+    notes: "Open-weight MoE model using o200k_harmony tokenizer; supports reasoning_effort and strict json_schema."

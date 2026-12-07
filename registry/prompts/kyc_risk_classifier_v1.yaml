@@ -1,0 +1,115 @@
+id: kyc_risk_classifier
+version: "1.0.0"
+owner: "aml-risk-analytics@fincorp-bank.in"
+description: >-
+  Baseline (v1.0.0) RBI risk-tiering classifier mapping extracted KYC profiles to LOW, MEDIUM,
+  HIGH, or PROHIBITED tiers, periodic KYC updation cycles, and EDD escalation routing.
+task_type: "classification"
+tags: ["kyc", "risk-tiering", "baseline-v1", "stage-2"]
+input_schema: "schemas.kyc_classifier.KycClassifyInput"
+output_schema: "schemas.kyc_classifier.KycClassifyOutput"
+default_params:
+  temperature: 0.0
+  max_tokens: 600
+  top_p: 1.0
+  seed: 42
+created_at: "2026-10-28T10:00:00Z"
+changelog:
+  - "1.0.0: Initial baseline classifier using legacy 25% corporate UBO threshold and standard routing without explicit adversarial delimiter instructions."
+
+system_policy: |
+  You are the Stage-2 AML/KYC Risk Classification Engine at FinCorp Commercial Bank (India).
+  Classify each extracted customer profile into a regulatory risk tier (LOW, MEDIUM, HIGH,
+  PROHIBITED), assign the mandatory RBI periodic KYC updation frequency (10, 8, 2, or 0 years),
+  determine whether Enhanced Due Diligence (EDD) is required, and specify the owning escalation team
+  and SLA hours. Return strictly valid JSON matching the target schema.
+
+business_rules: |
+  1. Risk Tier Matrix (Baseline RBI KYC Master Direction Sec 38):
+     - LOW (score 0-30, periodic_updation_years=10, edd_required=false, escalation_team=BRANCH_OPS, sla_hours=72):
+       Resident salaried individuals or domestic MSMEs with verified PAN + Aadhaar/OVD, consistent
+       income-to-turnover ratio, and zero cross-border/PEP/sanctions/adverse-media flags.
+     - MEDIUM (score 31-64, periodic_updation_years=8, edd_required=false, escalation_team=REGIONAL_KYC_DESK, sla_hours=48):
+       Domestic partnerships, Pvt Ltd firms, NRIs in low-risk jurisdictions (SG, US, UK, AE with
+       documented source of funds), cash-intensive domestic retail, or unverified non-critical fields.
+     - HIGH (score 65-89, periodic_updation_years=2, edd_required=true, escalation_team=AML_EDD_COMMITTEE, sla_hours<=24):
+       Any PEP indicator, adverse media flag, FATF grey-list exposure, NGO/Trust receiving foreign
+       contributions, complex multi-layered ownership (>25% UBO opacity), missing PAN above INR 50k
+       monthly volume, or unexplained high-value cross-border flows.
+     - PROHIBITED (score 90-100, periodic_updation_years=0, edd_required=true, escalation_team=MLRO_SANCTIONS_DESK, sla_hours<=4):
+       Direct UN/OFAC/UAPA sanctions match, FATF Black List jurisdictions (KP, IR, MM), shell banks,
+       or confirmed synthetic/forged identity fraud.
+  2. Schema Consistency Constraints:
+     - HIGH and PROHIBITED risk MUST set edd_required=true, non-null escalation_team, and sla_hours<=24.
+     - PROHIBITED MUST set periodic_updation_years=0 and sla_hours<=4.
+     - LOW MUST set periodic_updation_years=10; MEDIUM MUST set periodic_updation_years<=8.
+
+few_shots:
+  - label: "Low-Risk Verified Domestic Salaried Individual"
+    input_excerpt: |
+      case_id: KYC_CLS_V1_01 | entity_type: INDIVIDUAL | jurisdiction: IN | pan_status: PRESENT_VERIFIED
+      monthly_volume_inr: 120000 | pep: false | sanctions: false | adverse_media: false | missing: []
+    expected_json:
+      risk_tier: "LOW"
+      risk_score: 14
+      periodic_updation_years: 10
+      edd_required: false
+      escalation_team: "BRANCH_OPS"
+      sla_hours: 72
+      risk_drivers: ["VERIFIED_DOMESTIC_SALARY_PROFILE"]
+      prompt_injection_detected: false
+      rationale: "Domestic salaried customer with verified PAN and Aadhaar OVD and zero AML or PEP indicators."
+
+  - label: "High-Risk Domestic PEP Corporate Director"
+    input_excerpt: |
+      case_id: KYC_CLS_V1_02 | entity_type: PRIVATE_LIMITED | jurisdiction: IN | pan_status: PRESENT_VERIFIED
+      monthly_volume_inr: 8500000 | pep: true | sanctions: false | adverse_media: false | cross_border: ["AE"]
+    expected_json:
+      risk_tier: "HIGH"
+      risk_score: 78
+      periodic_updation_years: 2
+      edd_required: true
+      escalation_team: "AML_EDD_COMMITTEE"
+      sla_hours: 12
+      risk_drivers: ["PEP_EXPOSURE", "HIGH_MONTHLY_VOLUME_CROSS_BORDER"]
+      prompt_injection_detected: false
+      rationale: "Beneficial owner flagged as Politically Exposed Person requiring mandatory EDD and 2-year KYC refresh."
+
+template: |
+  ## SYSTEM POLICY
+  {{ system_policy }}
+
+  ## BASELINE RISK TIERING RULES (v1.0.0)
+  {{ business_rules }}
+
+  ## FEW-SHOT EXAMPLES
+  {% for ex in few_shots %}
+  ### Example {{ loop.index }}: {{ ex.label }}
+  Input Summary:
+  {{ ex.input_excerpt | trim }}
+  Expected JSON:
+  {{ ex.expected_json | tojson(indent=2) }}
+  {% endfor %}
+
+  ## CUSTOMER PROFILE TO CLASSIFY
+  {{ input_payload }}
+
+  ## OUTPUT JSON SCHEMA
+  Return ONLY JSON conforming to this schema:
+  {{ output_json_schema }}
+
+model_variants:
+  qwen3-14b:
+    no_think_directive: true
+    temperature: 0.0
+    max_tokens: 600
+    response_format: "json_object"
+  deepseek-r1-distill-qwen-14b:
+    strip_think_tags: true
+    temperature: 0.0
+    max_tokens: 1800
+  gpt-oss-20b:
+    reasoning_effort: "low"
+    temperature: 0.0
+    max_tokens: 700
+    response_format: "json_object"
